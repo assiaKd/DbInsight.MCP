@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DbInsight.MCP.Server/DbInsight.MCP.Server.csproj" />
+  </Folder>
+</Solution>
