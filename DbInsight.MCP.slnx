@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/DbInsight.MCP.Server/DbInsight.MCP.Server.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DbInsight.MCP.Server.Tests/DbInsight.MCP.Server.Tests.csproj" />
+  </Folder>
 </Solution>
