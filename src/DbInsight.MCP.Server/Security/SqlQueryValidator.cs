@@ -18,14 +18,32 @@ namespace DbInsight.MCP.Server.Security
 
             using var reader = new StringReader(sql);
 
-            var fragment = parser.Parse(
-                reader, out var errors);
+            var tokens = parser.GetTokenStream(reader, out var tokenErrors);
 
-            if (errors.Count > 0)
+            if (tokens.Any(token =>
+                    token.TokenType == TSqlTokenType.Go))
+            {
+                return QueryValidationResult.Failure(
+                    "GO batch separators are not allowed.");
+            }
+
+            if (tokenErrors.Count > 0)
+            {
+                var errors = string.Join("; ",
+                    tokenErrors.Select(error =>
+                        $"Line {error.Line}: {error.Message}"));
+
+                return QueryValidationResult.Failure(
+                    $"Invalid SQL syntax: {errors}");
+            }
+
+            var fragment = parser.Parse(tokens, out var parseErrors);
+
+            if (parseErrors.Count > 0)
             {
                 var errorMessage = string.Join(
                     "; ",
-                    errors.Select(e =>
+                    parseErrors.Select(e =>
                         $"Line {e.Line}: {e.Message}"));
 
                 return QueryValidationResult.Failure(
@@ -41,7 +59,7 @@ namespace DbInsight.MCP.Server.Security
             if (script.Batches.Count != 1)
             {
                 return QueryValidationResult.Failure(
-                    "Only one SQL batch is allowed.");
+                    "Exactly one SQL batch is required.");
             }
 
             var statements = script.Batches[0].Statements;
@@ -58,10 +76,15 @@ namespace DbInsight.MCP.Server.Security
                     "Only SELECT statements are allowed.");
             }
 
-            if (select.Into is not null)
+
+            var visitor = new SqlSecurityVisitor();
+
+            select.Accept(visitor);
+
+            if (visitor.Violations.Count > 0)
             {
                 return QueryValidationResult.Failure(
-                    "SELECT INTO is not allowed.");
+                    string.Join("; ", visitor.Violations));
             }
 
             return QueryValidationResult.Success();

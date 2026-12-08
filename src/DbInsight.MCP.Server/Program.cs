@@ -1,5 +1,6 @@
 ﻿using DbInsight.MCP.Server.Configuration;
 using DbInsight.MCP.Server.Data;
+using DbInsight.MCP.Server.Security;
 using DbInsight.MCP.Server.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,7 +33,7 @@ builder.Services.AddSingleton<
 builder.Services.AddSingleton<
     IDatabaseMetadataService,
     SqlServerMetadataService>();
-
+builder.Services.AddSingleton<SqlQueryValidator>();
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
