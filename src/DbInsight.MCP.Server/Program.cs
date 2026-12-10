@@ -2,6 +2,7 @@
 using DbInsight.MCP.Server.Data;
 using DbInsight.MCP.Server.Security;
 using DbInsight.MCP.Server.Services;
+using DbInsight.MCP.Server.Services.QueryExecution;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,6 +27,30 @@ builder.Services.AddOptions<DatabaseOptions>()
         "Command timeout must be positive.")
     .ValidateOnStart();
 
+builder.Services
+    .AddOptions<QueryExecutionOptions>()
+    .BindConfiguration(QueryExecutionOptions.SectionName)
+    .Validate(
+        options => options.CommandTimeoutSeconds
+            is >= 1 and <= 120,
+        "Command timeout must be between 1 and 120 seconds.")
+    .Validate(
+        options => options.MaxRows
+            is >= 1 and <= 10_000,
+        "MaxRows must be between 1 and 10,000.")
+    .Validate(
+        options => options.MaxResponseSizeBytes
+            is >= 1024 and <= 10_485_760,
+        "Response size must be between 1 KiB and 10 MiB.")
+    .Validate(
+        options => options.MaxQueryLength
+            is >= 1 and <= 100_000,
+        "Query length must be between 1 and 100,000.")
+      .Validate(options => options.ExecutionTimeoutSeconds
+        is >= 1 and <= 300,
+    "Execution timeout must be between 1 and 300 seconds.")
+    .ValidateOnStart();
+
 builder.Services.AddSingleton<
     ISqlConnectionFactory,
     SqlConnectionFactory>();
@@ -34,6 +59,10 @@ builder.Services.AddSingleton<
     IDatabaseMetadataService,
     SqlServerMetadataService>();
 builder.Services.AddSingleton<SqlQueryValidator>();
+builder.Services.AddSingleton<
+    IQueryExecutionService,
+    QueryExecutionService>();
+
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
