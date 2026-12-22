@@ -49,6 +49,18 @@ builder.Services
       .Validate(options => options.ExecutionTimeoutSeconds
         is >= 1 and <= 300,
     "Execution timeout must be between 1 and 300 seconds.")
+      .Validate(
+    options => options.MaxConcurrentQueries
+        is >= 1 and <= 100,
+    "MaxConcurrentQueries must be between 1 and 100.")
+.Validate(
+    options => options.MaxQueuedQueries
+        is >= 0 and <= 1000,
+    "MaxQueuedQueries must be between 0 and 1000.")
+.Validate(
+    options => options.QueueTimeoutSeconds
+        is >= 1 and <= 120,
+    "Queue timeout must be between 1 and 120 seconds.")
     .ValidateOnStart();
 
 builder.Services.AddSingleton<
@@ -62,7 +74,7 @@ builder.Services.AddSingleton<SqlQueryValidator>();
 builder.Services.AddSingleton<
     IQueryExecutionService,
     QueryExecutionService>();
-
+builder.Services.AddSingleton<QueryConcurrencyLimiter>();
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()

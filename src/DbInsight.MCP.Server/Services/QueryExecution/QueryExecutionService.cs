@@ -9,13 +9,14 @@ using System.Data;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 
 namespace DbInsight.MCP.Server.Services.QueryExecution
 {
     public sealed class QueryExecutionService(
         ISqlConnectionFactory connectionFactory,
         SqlQueryValidator queryValidator,
-        IOptions<QueryExecutionOptions> options, ILogger<QueryExecutionService> logger)
+        IOptions<QueryExecutionOptions> options, ILogger<QueryExecutionService> logger, QueryConcurrencyLimiter concurrencyLimiter)
         : IQueryExecutionService
     {
         public async Task<QueryExecutionResult> ExecuteAsync(
@@ -44,10 +45,32 @@ namespace DbInsight.MCP.Server.Services.QueryExecution
                     ?? "SQL validation failed.");
             }
 
+                using var lease = await AcquirePermitAsync(
+        settings,
+        cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (lease is null)
+                {
+                    return QueryExecutionResult.Failure(
+                        "The query exceeded the queue waiting time limit.");
+                }
+
+                if (!lease.IsAcquired)
+                {
+                    logger.LogWarning(
+                        "Query rejected because the execution queue is full.");
+
+                    return QueryExecutionResult.Failure(
+                        "The query execution queue is full. Please try again later.");
+                }
+
                 using var timeoutCts =
         CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
 
+                //we are enforcing a global execution deadline, after ExecutionTimeoutSeconds cancellation is automatically requested.
                 timeoutCts.CancelAfter(
                     TimeSpan.FromSeconds(
                         settings.ExecutionTimeoutSeconds));
@@ -123,6 +146,34 @@ namespace DbInsight.MCP.Server.Services.QueryExecution
             
         }
 
+        private async Task<RateLimitLease?> AcquirePermitAsync(
+    QueryExecutionOptions settings,
+    CancellationToken cancellationToken)
+        {
+            using var queueTimeoutCts =
+                CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken);
+
+            queueTimeoutCts.CancelAfter(
+                TimeSpan.FromSeconds(
+                    settings.QueueTimeoutSeconds));
+
+            try
+            {
+                return await concurrencyLimiter.AcquireAsync(
+                    queueTimeoutCts.Token);
+            }
+            catch (OperationCanceledException)
+                when (queueTimeoutCts.IsCancellationRequested &&
+                      !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    "The query exceeded the queue waiting time limit.");
+
+                return null;
+            }
+        }
+
         private async Task<QueryExecutionResult> ExecuteQueryAsync(
     string sql,
     QueryExecutionOptions settings,
@@ -138,7 +189,8 @@ namespace DbInsight.MCP.Server.Services.QueryExecution
 
             command.CommandText = sql!;
             command.CommandTimeout = settings.CommandTimeoutSeconds;
-          
+
+            //SequentialAccess : allows us to read large column values progressively rather than having to materialize the entire value in memory.
             await using var reader =
       await command.ExecuteReaderAsync(
           CommandBehavior.SequentialAccess,

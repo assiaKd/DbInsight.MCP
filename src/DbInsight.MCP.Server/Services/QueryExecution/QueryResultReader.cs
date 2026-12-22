@@ -93,11 +93,12 @@ namespace DbInsight.MCP.Server.Services.QueryExecution
                 else
                 {
                     var fieldType = reader.GetFieldType(i);
+                    //Type-aware streaming:Instead of treating every column identically, we choose the reading strategy based on its data type
 
                     if (fieldType == typeof(string))
                     {
                         using var textReader =
-                            reader.GetTextReader(i);
+                            reader.GetTextReader(i); //Stream text
 
                         var value =
                             await BoundedValueReader.ReadTextAsync(
@@ -114,7 +115,7 @@ namespace DbInsight.MCP.Server.Services.QueryExecution
                     }
                     else if (fieldType == typeof(byte[]))
                     {
-                        using var stream = reader.GetStream(i);
+                        using var stream = reader.GetStream(i);//Stream binary data
 
                         if (remainingBytes < 2)
                         {
