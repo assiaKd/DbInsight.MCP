@@ -79,5 +79,11 @@ builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
     .WithToolsFromAssembly();
+Console.Error.WriteLine(
+    $"Configured MaxRows: {builder.Configuration["QueryExecution:MaxRows"]}");
 
-await builder.Build().RunAsync();
+using var host = builder.Build();
+
+Console.Error.WriteLine("Starting host...");
+
+await host.RunAsync();

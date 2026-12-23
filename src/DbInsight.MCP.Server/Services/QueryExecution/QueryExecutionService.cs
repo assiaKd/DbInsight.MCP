@@ -92,6 +92,17 @@ namespace DbInsight.MCP.Server.Services.QueryExecution
                     return QueryExecutionResult.Failure(
                         "The query exceeded the execution time limit.");
                 }
+
+                catch (SqlException)
+    when (timeoutCts.IsCancellationRequested &&
+          !cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(
+                        "The overall query execution deadline was exceeded.");
+
+                    return QueryExecutionResult.Failure(
+                        "The query exceeded the execution time limit.");
+                }
             }
 
             catch (OperationCanceledException)
